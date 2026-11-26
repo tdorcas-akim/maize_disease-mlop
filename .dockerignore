@@ -1,0 +1,9 @@
+venv
+.git
+notebook
+test_photos
+__pycache__
+uploads.db
+data/new
+data/_retrain_tmp
+results_*.csv
