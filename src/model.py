@@ -2,9 +2,11 @@ import os
 import json
 import numpy as np
 import tensorflow as tf
+import shutil
+import random
 from tensorflow.keras import layers
 from sklearn.metrics import precision_recall_fscore_support, confusion_matrix
-from src.preprocessing import load_dataset, get_class_weights, add_new_photos
+from src.preprocessing import load_dataset, get_class_weights, add_new_photos, is_valid_image
 
 
 def build_model(num_classes=4):
@@ -96,41 +98,68 @@ def get_live_model(models_dir="models"):
             return json.load(f)
     return {"version": 1, "file": "maize_model.h5"}
 
+def make_retrain_folder(new_data_dir, train_dir, class_names, old_per_class=30):
+    #make a small folder with all the new photos and a few old photos
+    small_dir = "data/_retrain_tmp"
+    shutil.rmtree(small_dir, ignore_errors=True)
+    for c in class_names:
+        target = os.path.join(small_dir, c)
+        os.makedirs(target)
+
+        #all the new photos of this class
+        new_folder = os.path.join(new_data_dir, c)
+        if os.path.isdir(new_folder):
+            for name in os.listdir(new_folder):
+                path = os.path.join(new_folder, name)
+                if is_valid_image(path):
+                    shutil.copy(path, os.path.join(target, "new_" + name))
+
+        #a few old photos, so the model does not forget the old data
+        old_folder = os.path.join(train_dir, c)
+        old_files = sorted(os.listdir(old_folder))
+        for name in random.sample(old_files, min(old_per_class, len(old_files))):
+            shutil.copy(os.path.join(old_folder, name), os.path.join(target, "old_" + name))
+    return small_dir
 
 def retrain_model(new_data_dir, train_dir, val_dir, test_dir, class_names,
                   models_dir="models", epochs=5):
-    # move the new photos into the train folder
+    #1. make the small training folder (before the new photos are moved)
+    small_dir = make_retrain_folder(new_data_dir, train_dir, class_names)
+
+    #2. move the new photos into the train folder, so the next retrain keeps them
     added = add_new_photos(new_data_dir, train_dir, class_names)
     if sum(added.values()) == 0:
+        shutil.rmtree(small_dir, ignore_errors=True)
         return {"status": "no valid new photos", "promoted": False}
 
-    #load the live model and test it (old score)
+    #3. test the live model (old score)
     live = get_live_model(models_dir)
     live_path = os.path.join(models_dir, live["file"])
     old_model = build_model(len(class_names))
     old_model.load_weights(live_path)
     old_metrics = evaluate_model(old_model, test_dir, class_names)
 
-    #train a new model starting from the live model's weights
+    #4. copy the live model and train the copy on the small folder
     new_model = build_model(len(class_names))
     new_model.load_weights(live_path)
-    # small learning rate so the model doesn't forget what it knows
+    #small learning rate so the model doesn't forget what it knows
     new_model.compile(optimizer=tf.keras.optimizers.Adam(1e-4),
                       loss="categorical_crossentropy", metrics=["accuracy"])
 
-    train_ds = load_dataset(train_dir, class_names, shuffle=True)
+    train_ds = load_dataset(small_dir, class_names, shuffle=True)
     val_ds = load_dataset(val_dir, class_names)
-    class_weight = get_class_weights(train_dir, class_names)
+    class_weight = get_class_weights(small_dir, class_names)
     early_stop = tf.keras.callbacks.EarlyStopping(
         monitor="val_loss", patience=2, restore_best_weights=True)
 
     new_model.fit(train_ds, validation_data=val_ds, epochs=epochs,
                   class_weight=class_weight, callbacks=[early_stop], verbose=0)
+    shutil.rmtree(small_dir, ignore_errors=True)
 
-    # test the new model (new score)
+    #5. test the new model (new score)
     new_metrics = evaluate_model(new_model, test_dir, class_names)
 
-    #keep the new model only if the macro F1 is not worse
+    #6. keep the new model only if the macro F1 is not worse
     promoted = new_metrics["macro_f1"] >= old_metrics["macro_f1"]
     if promoted:
         version = live["version"] + 1

@@ -1,0 +1,428 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Maize leaf check</title>
+<style>
+:root{
+  --bg:#3b4350; --panel:#454f5e; --line:#5d6878;
+  --text:#efe8dc; --muted:#b8b1a4;
+  --clay:#d08a5e; --steel:#8fa3b8; --sand:#d8c27a; --rose:#d98f88;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);
+  font:16px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif}
+.wrap{max-width:980px;margin:0 auto;padding:34px 22px 60px}
+h1{font:normal 40px/1.1 Georgia,"Times New Roman",serif;margin:0 0 6px}
+.sub{color:var(--muted);margin:0 0 22px}
+.bar{display:flex;flex-wrap:wrap;gap:8px 26px;padding:12px 0;border-top:2px solid var(--text);
+  border-bottom:1px solid var(--line);font-family:ui-monospace,Consolas,monospace;font-size:14px}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--steel);margin-right:8px}
+.dot.off{background:var(--rose)}
+.sec{display:grid;grid-template-columns:150px 1fr;gap:28px;border-bottom:1px solid var(--line);padding:34px 0}
+.num{font:normal 46px/1 Georgia,serif;color:var(--clay)}
+.lab{font-size:13px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);margin-top:6px}
+h2{font:normal 24px Georgia,serif;margin:0 0 10px}
+p{margin:0 0 12px}
+.note{color:var(--muted)}
+button{background:var(--clay);color:#2b2118;border:0;padding:10px 18px;font:600 15px system-ui,sans-serif;
+  border-radius:3px;cursor:pointer}
+button.alt{background:transparent;color:var(--text);border:1px solid var(--steel)}
+button:disabled{opacity:.5;cursor:wait}
+select,input[type=file]{background:var(--panel);color:var(--text);border:1px solid var(--line);
+  padding:8px;border-radius:3px;font:15px system-ui,sans-serif;max-width:100%}
+input[type=file]::file-selector-button{background:var(--steel);border:0;padding:6px 12px;margin-right:10px;
+  border-radius:3px;cursor:pointer;color:#26303b;font-weight:600}
+.row{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-bottom:14px}
+.mono{font-family:ui-monospace,Consolas,monospace}
+table{border-collapse:collapse;width:100%;font-size:14px;margin:8px 0 14px}
+th,td{text-align:left;padding:6px 10px;border-bottom:1px solid var(--line)}
+th{color:var(--muted);font-weight:600;font-size:12px;letter-spacing:.08em;text-transform:uppercase}
+td.n{font-family:ui-monospace,Consolas,monospace}
+.big{font:normal 34px Georgia,serif;margin:4px 0}
+.meter{height:10px;background:var(--panel);border-radius:5px;overflow:hidden}
+.meter i{display:block;height:100%;background:var(--clay)}
+.pr{display:grid;grid-template-columns:140px 1fr 60px;gap:10px;align-items:center;margin:6px 0;font-size:14px}
+.preview{max-width:220px;max-height:220px;border:1px solid var(--line);margin:6px 0 12px;display:block}
+.warn{color:var(--rose)}
+.chart{margin:0 0 6px}
+.chart h3{font:600 15px system-ui,sans-serif;margin:22px 0 4px}
+.story{color:var(--muted);margin:4px 0 18px;max-width:640px}
+.hbar{display:grid;grid-template-columns:130px 1fr 54px;gap:10px;align-items:center;margin:7px 0;font-size:14px}
+.hbar .track{height:18px;background:var(--panel)}
+.hbar .track i{display:block;height:100%}
+svg{display:block;max-width:100%}
+svg .ax{stroke:var(--line);stroke-width:1}
+svg .tx{fill:var(--muted);font-size:12px}
+svg .nm{fill:var(--text);font-size:13px}
+svg .med{stroke:var(--text);stroke-width:2.5}
+svg .wh{stroke:var(--muted);stroke-width:1.5}
+.cm td{text-align:center;width:90px}
+.cm th{text-align:center}
+@media (max-width:720px){.sec{grid-template-columns:1fr;gap:6px}.num{font-size:34px}.pr{grid-template-columns:100px 1fr 54px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<h1>Maize leaf check</h1>
+<p class="sub">Find the disease of a maize leaf from one photo.</p>
+
+<div class="bar mono">
+  <span><span class="dot" id="dot"></span><span id="st-state">connecting...</span></span>
+  <span>up <b id="st-up">--:--:--</b></span>
+  <span>model <b id="st-ver">-</b></span>
+  <span>waiting photos <b id="st-wait">-</b></span>
+</div>
+
+<!-- 01 predict -->
+<section class="sec">
+  <div><div class="num">01</div><div class="lab">Predict</div></div>
+  <div>
+    <h2>Check one leaf</h2>
+    <p class="note">Choose one photo(jpg, png). The model says which class it is.</p>
+    <div class="row">
+      <input type="file" id="pred-file" accept="image/*">
+      <button id="btn-pred">Check this leaf</button>
+    </div>
+    <img id="pred-img" class="preview" alt="" hidden>
+    <div id="pred-out"></div>
+  </div>
+</section>
+
+<!-- 02 insights -->
+<section class="sec">
+  <div><div class="num">02</div><div class="lab">Data insights</div></div>
+  <div>
+    <h2>What the photos tell us</h2>
+    <p class="note" id="ins-note">Loading the charts...</p>
+
+    <div class="chart"><h3>1. Number of photos per class</h3><div id="c-balance"></div>
+      <p class="story" id="s-balance"></p></div>
+
+    <div class="chart"><h3>2. Brightness of the photos</h3><div id="c-bright"></div>
+      <p class="story" id="s-bright"></p></div>
+
+    <div class="chart"><h3>3. Green level of the photos</h3><div id="c-green"></div>
+      <p class="story" id="s-green"></p></div>
+
+    <p class="note">Boxes show the middle half of the photos. The line inside is the median. The thin lines go from the smallest to the biggest value. Colors are measured on a sample of 60 training photos per class.</p>
+  </div>
+</section>
+
+<!-- 03 upload -->
+<section class="sec">
+  <div><div class="num">03</div><div class="lab">Add photos</div></div>
+  <div>
+    <h2>Upload new photos</h2>
+    <p class="note">Choose the class, then choose many photos of that class. When 50 or more photos are waiting, retraining starts by itself.</p>
+    <div class="row">
+      <select id="up-class"></select>
+      <input type="file" id="up-files" accept="image/*" multiple>
+      <button id="btn-up">Upload</button>
+    </div>
+    <div id="up-out"></div>
+    <h3 style="font:600 15px system-ui;margin:20px 0 4px">Last uploads</h3>
+    <div id="up-list" class="note">Nothing yet.</div>
+  </div>
+</section>
+
+<!-- 04 retrain -->
+<section class="sec">
+  <div><div class="num">04</div><div class="lab">Retrain</div></div>
+  <div>
+    <h2>Train the model again</h2>
+    <p class="note">The model learns from the new photos and a few old ones. The new model is kept only if its macro F1 is not worse than the old one.</p>
+    <div class="row"><button id="btn-retrain">Retrain now</button></div>
+    <div id="retrain-out"></div>
+  </div>
+</section>
+
+<!-- 05 evaluate -->
+<section class="sec" style="border-bottom:0">
+  <div><div class="num">05</div><div class="lab">Evaluate</div></div>
+  <div>
+    <h2>Test the live model</h2>
+    <p class="note">This runs the model that is live now on the test photos, on this server.</p>
+    <div class="row"><button id="btn-eval" class="alt">Evaluate live model</button></div>
+    <div id="eval-out"></div>
+  </div>
+</section>
+
+</div>
+
+<script>
+var $ = function(id){ return document.getElementById(id); };
+var COLORS = {Blight:"#c98f5f", Common_Rust:"#b5584a", Gray_Leaf_Spot:"#8fa3b8", Healthy:"#d8c27a"};
+var EXTRA = ["#a98fb8","#7fb0b0","#c7a0a0","#b0b07f"];
+var classNames = ["Blight","Common_Rust","Gray_Leaf_Spot","Healthy"];
+
+function color(name, i){ return COLORS[name] || EXTRA[i % EXTRA.length]; }
+function nice(name){ return name.replace(/_/g, " "); }
+function esc(t){ var d = document.createElement("div"); d.textContent = String(t); return d.innerHTML; }
+function pct(x){ return (x * 100).toFixed(2) + "%"; }
+
+//call the api and return the json, or throw a simple error
+async function api(path, options){
+  var r = await fetch(path, options);
+  var data = null;
+  try { data = await r.json(); } catch(e) {}
+  if(!r.ok){
+    var d = data && data.detail;
+    throw new Error(typeof d === "string" ? d : (d ? JSON.stringify(d) : r.statusText));
+  }
+  return data;
+}
+
+// status bar 
+var upSeconds = null, upAt = 0;
+function fmtUp(s){
+  var d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600),
+      m = Math.floor(s % 3600 / 60), sec = s % 60;
+  var p = function(n){ return String(n).padStart(2, "0"); };
+  return (d ? d + "d " : "") + p(h) + ":" + p(m) + ":" + p(sec);
+}
+async function loadUptime(){
+  try{
+    var u = await api("/uptime");
+    upSeconds = u.uptime_seconds; upAt = Date.now();
+    $("st-state").textContent = "API " + u.status;
+    $("dot").className = "dot";
+    $("st-ver").textContent = "v" + u.model_version;
+    $("st-wait").textContent = u.waiting_photos;
+  }catch(e){
+    upSeconds = null;
+    $("st-state").textContent = "API not reachable";
+    $("dot").className = "dot off";
+  }
+}
+setInterval(function(){
+  if(upSeconds !== null){
+    $("st-up").textContent = fmtUp(upSeconds + Math.floor((Date.now() - upAt) / 1000));
+  }
+}, 1000);
+setInterval(loadUptime, 8000);
+
+//01 predict
+$("pred-file").onchange = function(){
+  var f = this.files[0];
+  if(f){ $("pred-img").src = URL.createObjectURL(f); $("pred-img").hidden = false; }
+};
+$("btn-pred").onclick = async function(){
+  var f = $("pred-file").files[0];
+  if(!f){ $("pred-out").innerHTML = '<p class="warn">Please choose a photo first.</p>'; return; }
+  var btn = this; btn.disabled = true; $("pred-out").innerHTML = '<p class="note">Checking...</p>';
+  try{
+    var fd = new FormData(); fd.append("file", f);
+    var r = await api("/predict", {method:"POST", body:fd});
+    var html = '<div class="big">' + esc(nice(r.disease)) + '</div>' +
+               '<p class="mono">confidence ' + r.confidence + '%</p>';
+    if(r.warning){ html += '<p class="warn">' + esc(r.warning) + '</p>'; }
+    var entries = Object.entries(r.all_probabilities).sort(function(a, b){ return b[1] - a[1]; });
+    entries.forEach(function(e){
+      html += '<div class="pr"><span>' + esc(nice(e[0])) + '</span><div class="meter"><i style="width:' +
+              e[1] + '%"></i></div><span class="mono">' + e[1] + '%</span></div>';
+    });
+    $("pred-out").innerHTML = html;
+  }catch(e){ $("pred-out").innerHTML = '<p class="warn">' + esc(e.message) + '</p>'; }
+  btn.disabled = false;
+};
+
+//02 insights
+function boxplot(elId, key, data, names){
+  var W = 640, rowH = 44, left = 130, right = 20, top = 8, H = names.length * rowH + top + 30;
+  var lo = 255, hi = 0;
+  names.forEach(function(n){ lo = Math.min(lo, data[n][key].min); hi = Math.max(hi, data[n][key].max); });
+  lo = Math.max(0, Math.floor((lo - 8) / 10) * 10); hi = Math.min(255, Math.ceil((hi + 8) / 10) * 10);
+  var x = function(v){ return left + (v - lo) / (hi - lo) * (W - left - right); };
+  var s = '<svg viewBox="0 0 ' + W + ' ' + H + '" width="100%">';
+  for(var i = 0; i <= 4; i++){
+    var v = Math.round(lo + (hi - lo) * i / 4);
+    s += '<line class="ax" x1="' + x(v) + '" x2="' + x(v) + '" y1="' + top + '" y2="' + (H - 24) + '"/>' +
+         '<text class="tx" x="' + x(v) + '" y="' + (H - 6) + '" text-anchor="middle">' + v + '</text>';
+  }
+  names.forEach(function(n, i){
+    var b = data[n][key], y = top + i * rowH + rowH / 2;
+    s += '<text class="nm" x="0" y="' + (y + 4) + '">' + esc(nice(n)) + '</text>' +
+         '<line class="wh" x1="' + x(b.min) + '" x2="' + x(b.max) + '" y1="' + y + '" y2="' + y + '"/>' +
+         '<line class="wh" x1="' + x(b.min) + '" x2="' + x(b.min) + '" y1="' + (y - 6) + '" y2="' + (y + 6) + '"/>' +
+         '<line class="wh" x1="' + x(b.max) + '" x2="' + x(b.max) + '" y1="' + (y - 6) + '" y2="' + (y + 6) + '"/>' +
+         '<rect x="' + x(b.q1) + '" y="' + (y - 11) + '" width="' + Math.max(2, x(b.q3) - x(b.q1)) +
+         '" height="22" fill="' + color(n, i) + '" fill-opacity="0.85"/>' +
+         '<line class="med" x1="' + x(b.median) + '" x2="' + x(b.median) + '" y1="' + (y - 11) + '" y2="' + (y + 11) + '"/>';
+  });
+  $(elId).innerHTML = s + '</svg>';
+}
+
+//write the story from the real numbers
+function colorStory(key, label, data, names){
+  var sorted = names.slice().sort(function(a, b){ return data[b][key].median - data[a][key].median; });
+  var top = sorted[0], low = sorted[sorted.length - 1];
+  var text = nice(top) + " has the highest median " + label + " (" + data[top][key].median + "). " +
+             nice(low) + " has the lowest (" + data[low][key].median + "). ";
+  var best = null;
+  for(var i = 0; i < names.length; i++){
+    for(var j = i + 1; j < names.length; j++){
+      var d = Math.abs(data[names[i]][key].median - data[names[j]][key].median);
+      if(best === null || d < best.d){ best = {a: names[i], b: names[j], d: d}; }
+    }
+  }
+  var A = data[best.a][key], B = data[best.b][key];
+  var overlap = A.q1 <= B.q3 && B.q1 <= A.q3;
+  text += nice(best.a) + " and " + nice(best.b) + " are the closest pair" +
+          (overlap ? ", and their boxes overlap, so " + label + " alone cannot tell them apart. The model must also look at the shape of the spots."
+                   : ", but their boxes do not overlap, so " + label + " helps to separate them.");
+  return text;
+}
+
+async function loadInsights(){
+  try{
+    var v = await api("/visualizations");
+    classNames = v.classes;
+    var sel = $("up-class"), keep = sel.value;
+    sel.innerHTML = classNames.map(function(c){ return '<option value="' + esc(c) + '">' + esc(nice(c)) + '</option>'; }).join("");
+    if(keep){ sel.value = keep; }
+
+    //chart 1: class balance (train + val + test)
+    var totals = classNames.map(function(c){ var k = v.counts[c]; return k.train + k.val + k.test; });
+    var max = Math.max.apply(null, totals), html = "";
+    classNames.forEach(function(c, i){
+      var k = v.counts[c];
+      html += '<div class="hbar"><span>' + esc(nice(c)) + '</span><div class="track"><i style="width:' +
+              (totals[i] / max * 100) + '%;background:' + color(c, i) + '"></i></div><span class="mono">' + totals[i] + '</span></div>' +
+              '<div class="note mono" style="margin:-4px 0 4px 140px;font-size:12px">train ' + k.train +
+              ' / val ' + k.val + ' / test ' + k.test + '</div>';
+    });
+    $("c-balance").innerHTML = html;
+    var iMin = totals.indexOf(Math.min.apply(null, totals)), iMax = totals.indexOf(max);
+    $("s-balance").textContent = nice(classNames[iMin]) + " has the fewest photos (" + totals[iMin] + "), only " +
+      Math.round(totals[iMin] / max * 100) + "% of " + nice(classNames[iMax]) + " (" + max +
+      "). With fewer examples the model can be weaker on this class, so class weights are used when training.";
+
+    //charts 2 and 3: color levels
+    var names = classNames.filter(function(c){ return v.colors[c]; });
+    if(names.length){
+      boxplot("c-bright", "brightness", v.colors, names);
+      boxplot("c-green", "green", v.colors, names);
+      $("s-bright").textContent = colorStory("brightness", "brightness", v.colors, names);
+      $("s-green").textContent = colorStory("green", "green level", v.colors, names);
+    }
+    $("ins-note").textContent = "Charts are made from the photos on the server, so they change after retraining.";
+  }catch(e){
+    $("ins-note").textContent = "Could not load the charts: " + e.message;
+    $("up-class").innerHTML = classNames.map(function(c){ return '<option value="' + c + '">' + nice(c) + '</option>'; }).join("");
+  }
+}
+
+//03 upload 
+async function loadUploads(){
+  try{
+    var rows = await api("/uploads");
+    if(!rows.length){ $("up-list").textContent = "Nothing yet."; return; }
+    var h = "<table><tr><th>File</th><th>Class</th><th>Time</th><th>Status</th></tr>";
+    rows.slice(0, 8).forEach(function(r){
+      h += "<tr><td class='n'>" + esc(r.file_name) + "</td><td>" + esc(nice(r.label)) + "</td><td class='n'>" +
+           esc(r.uploaded_at.replace("T", " ")) + "</td><td>" + esc(r.status) + "</td></tr>";
+    });
+    $("up-list").innerHTML = h + "</table>";
+  }catch(e){ $("up-list").textContent = "Could not read the list."; }
+}
+$("btn-up").onclick = async function(){
+  var files = $("up-files").files;
+  if(!files.length){ $("up-out").innerHTML = '<p class="warn">Please choose some photos first.</p>'; return; }
+  var btn = this; btn.disabled = true; $("up-out").innerHTML = '<p class="note">Uploading ' + files.length + ' photos...</p>';
+  try{
+    var fd = new FormData();
+    fd.append("label", $("up-class").value);
+    for(var i = 0; i < files.length; i++){ fd.append("files", files[i]); }
+    var r = await api("/upload", {method:"POST", body:fd});
+    var html = "<p>Saved <b>" + r.saved + "</b> photos. Waiting for retraining: <b>" + r.waiting_photos + "</b>.</p>";
+    if(r.rejected.length){ html += '<p class="warn">Rejected (not valid images): ' + esc(r.rejected.join(", ")) + "</p>"; }
+    if(r.auto_retrain_started){ html += "<p>Enough photos are waiting, so retraining started by itself.</p>"; pollRetrain(); }
+    $("up-out").innerHTML = html;
+    $("up-files").value = "";
+    loadUptime(); loadUploads();
+  }catch(e){ $("up-out").innerHTML = '<p class="warn">' + esc(e.message) + "</p>"; }
+  btn.disabled = false;
+};
+
+//04 retrain
+var pollTimer = null, lastState = null;
+function metricRows(o, n){
+  var rows = [["Accuracy", pct(o.accuracy), pct(n.accuracy)],
+              ["Loss", o.loss.toFixed(4), n.loss.toFixed(4)],
+              ["Macro F1", o.macro_f1.toFixed(4), n.macro_f1.toFixed(4)]];
+  Object.keys(n.per_class).forEach(function(c){
+    rows.push([nice(c) + " F1", o.per_class[c].f1.toFixed(4), n.per_class[c].f1.toFixed(4)]);
+  });
+  return rows;
+}
+function showRetrain(s){
+  var h = '<p class="mono">' + esc(s.state) + (s.started_at ? " | started " + esc(s.started_at.replace("T", " ")) : "") +
+          (s.finished_at ? " | finished " + esc(s.finished_at.replace("T", " ")) : "") + "</p><p>" + esc(s.message) + "</p>";
+  if(s.state === "done" && s.result && s.result.status === "done"){
+    var added = Object.values(s.result.new_photos || {}).reduce(function(a, b){ return a + b; }, 0);
+    h += "<p>New photos used: <b>" + added + "</b>. " +
+         (s.result.promoted ? "The new model is live." : "The old model is kept.") + "</p>";
+    h += "<table><tr><th>Metric</th><th>Old model</th><th>New model</th></tr>";
+    metricRows(s.result.old_metrics, s.result.new_metrics).forEach(function(r){
+      h += "<tr><td>" + esc(r[0]) + "</td><td class='n'>" + r[1] + "</td><td class='n'>" + r[2] + "</td></tr>";
+    });
+    h += "</table>";
+  }
+  $("retrain-out").innerHTML = h;
+}
+async function pollRetrain(){
+  clearTimeout(pollTimer);
+  try{
+    var s = await api("/retrain/status");
+    if(s.state !== "idle"){ showRetrain(s); }
+    $("btn-retrain").disabled = (s.state === "running");
+    if(s.state === "running"){ pollTimer = setTimeout(pollRetrain, 3000); }
+    else if(lastState === "running"){ loadUptime(); loadInsights(); loadUploads(); }
+    lastState = s.state;
+  }catch(e){ $("retrain-out").innerHTML = '<p class="warn">' + esc(e.message) + "</p>"; }
+}
+$("btn-retrain").onclick = async function(){
+  try{
+    await api("/retrain", {method:"POST"});
+    lastState = "running";
+    $("btn-retrain").disabled = true;
+    pollRetrain();
+  }catch(e){ $("retrain-out").innerHTML = '<p class="warn">' + esc(e.message) + "</p>"; }
+};
+
+// 05 evaluate
+$("btn-eval").onclick = async function(){
+  var btn = this; btn.disabled = true;
+  $("eval-out").innerHTML = '<p class="note">Testing the live model on the test photos. Please wait...</p>';
+  try{
+    var r = await api("/evaluate");
+    var h = "<table><tr><th>Accuracy</th><th>Loss</th><th>Macro F1</th></tr><tr><td class='n'>" + pct(r.accuracy) +
+            "</td><td class='n'>" + r.loss.toFixed(4) + "</td><td class='n'>" + r.macro_f1.toFixed(4) + "</td></tr></table>";
+    h += "<table><tr><th>Class</th><th>Precision</th><th>Recall</th><th>F1</th></tr>";
+    Object.keys(r.per_class).forEach(function(c){
+      var p = r.per_class[c];
+      h += "<tr><td>" + esc(nice(c)) + "</td><td class='n'>" + p.precision.toFixed(3) + "</td><td class='n'>" +
+           p.recall.toFixed(3) + "</td><td class='n'>" + p.f1.toFixed(3) + "</td></tr>";
+    });
+    h += "</table><p class='note'>Confusion matrix (rows = real class, columns = predicted class)</p>";
+    var names = Object.keys(r.per_class);
+    h += "<table class='cm'><tr><th></th>" + names.map(function(c){ return "<th>" + esc(nice(c)) + "</th>"; }).join("") + "</tr>";
+    r.confusion_matrix.forEach(function(row, i){
+      var total = row.reduce(function(a, b){ return a + b; }, 0) || 1;
+      h += "<tr><th style='text-align:left'>" + esc(nice(names[i])) + "</th>" + row.map(function(v){
+        return "<td class='n' style='background:rgba(208,138,94," + (v / total * 0.85).toFixed(2) + ")'>" + v + "</td>";
+      }).join("") + "</tr>";
+    });
+    $("eval-out").innerHTML = h + "</table>";
+  }catch(e){ $("eval-out").innerHTML = '<p class="warn">' + esc(e.message) + "</p>"; }
+  btn.disabled = false;
+};
+
+//start
+loadUptime(); loadInsights(); loadUploads(); pollRetrain();
+</script>
+</body>
+</html>

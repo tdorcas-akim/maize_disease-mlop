@@ -1,2 +1,6 @@
 venv/
 __pycache__/
+uploads.db
+data/new/
+test_photos/
+data/_retrain_tmp/
