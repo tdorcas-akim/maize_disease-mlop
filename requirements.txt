@@ -1,0 +1,7 @@
+tensorflow-cpu==2.21.0
+numpy
+pillow
+scikit-learn
+fastapi
+uvicorn
+python-multipart
